@@ -12,6 +12,7 @@ from typer.testing import CliRunner
 
 from claim_audit_lab.cli import app
 from claim_audit_lab.contracts.bundle_loader import load_bundle
+from claim_audit_lab.contracts.serialization import reseal_bundle
 from claim_audit_lab.models import AuditReport
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -230,6 +231,29 @@ def test_audit_bundle_writes_audited_copy_and_summary(tmp_path: Path) -> None:
     assert original.claims[0].audit.audit_run_id is None
     assert reloaded.claims[0].audit.audit_run_id is not None
     assert reloaded.claims[0].audit.audit_support_verdict == "supported"
+
+
+def test_audit_bundle_reports_required_sign_off_without_changing_verdicts(tmp_path: Path) -> None:
+    """Bundler sets this flag when it exports a needs-review passage."""
+    bundle_dir = _copy_cb_fixture(tmp_path)
+    outputs, verdicts = [], []
+    for required in ("false", "true"):
+        manifest = bundle_dir / "bundle_manifest.yaml"
+        flag = "reviewer_sign_off:\n  required: "
+        text = manifest.read_text(encoding="utf-8")
+        assert text.count(flag + "false") == 1
+        manifest.write_text(text.replace(flag + "false", flag + required), encoding="utf-8")
+        reseal_bundle(bundle_dir)
+        out_dir = tmp_path / required
+        result = runner.invoke(app, ["audit-bundle", str(bundle_dir), "--out-dir", str(out_dir)])
+        assert result.exit_code == 0
+        outputs.append(result.output)
+        audited = load_bundle(out_dir / f"{bundle_dir.name}-audited", deviations_dir=tmp_path / "d")
+        verdicts.append([(c.claim_id, c.audit.audit_support_verdict) for c in audited.claims])
+
+    assert "sign-off" not in outputs[0]
+    assert "This bundle still needs reviewer sign-off." in outputs[1]
+    assert verdicts[0] == verdicts[1]
 
 
 def test_audit_bundle_requires_reproducibility_options_together(tmp_path: Path) -> None:
