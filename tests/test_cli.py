@@ -256,6 +256,24 @@ def test_audit_bundle_reports_required_sign_off_without_changing_verdicts(tmp_pa
     assert verdicts[0] == verdicts[1]
 
 
+def test_audit_bundle_does_not_ask_for_sign_off_once_signed(tmp_path: Path) -> None:
+    """A signed bundle can still say that sign-off is required."""
+    bundle_dir = _copy_cb_fixture(tmp_path)
+    manifest = bundle_dir / "bundle_manifest.yaml"
+    unsigned = "reviewer_sign_off:\n  required: false\n  signed_by: null\n"
+    signed = "reviewer_sign_off:\n  required: true\n  signed_by: Example Reviewer\n"
+    text = manifest.read_text(encoding="utf-8")
+    assert text.count(unsigned) == 1
+    manifest.write_text(text.replace(unsigned, signed), encoding="utf-8")
+    reseal_bundle(bundle_dir)
+
+    out_dir = tmp_path / "out"
+    result = runner.invoke(app, ["audit-bundle", str(bundle_dir), "--out-dir", str(out_dir)])
+
+    assert result.exit_code == 0
+    assert "sign-off" not in result.output
+
+
 def test_audit_bundle_requires_reproducibility_options_together(tmp_path: Path) -> None:
     bundle_dir = _copy_cb_fixture(tmp_path)
 

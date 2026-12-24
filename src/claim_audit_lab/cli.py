@@ -255,7 +255,8 @@ def audit_bundle(
         _audit_bundle_v1(contents, bundle_dir, out_dir, run_id, audited_at_utc, html_report)
     else:
         _audit_bundle_v0_2(contents, bundle_dir, out_dir, run_id, audited_at_utc, html_report)
-    if contents.manifest.reviewer_sign_off.required:
+    sign_off = contents.manifest.reviewer_sign_off
+    if sign_off.required and sign_off.signed_by is None:
         typer.echo("This bundle still needs reviewer sign-off.")
 
 
